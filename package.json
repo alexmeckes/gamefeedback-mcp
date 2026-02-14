@@ -1,0 +1,19 @@
+{
+  "name": "game-feedbackmcp",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "MCP server that extracts keyframes from gameplay recordings and uses Gemini to generate text descriptions for AI-driven game dev feedback.",
+  "scripts": {
+    "start": "node src/index.js"
+  },
+  "bin": {
+    "game-feedbackmcp": "bin/game-feedbackmcp.js"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "^1.0.0"
+  },
+  "engines": {
+    "node": ">=18"
+  }
+}
