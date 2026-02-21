@@ -1,6 +1,7 @@
 import fs from "node:fs";
 import fsp from "node:fs/promises";
 import path from "node:path";
+import { DEFAULT_VIDEO_PROMPT, DEFAULT_KEYFRAMES_PROMPT } from "./prompts.js";
 
 function sleep(ms) {
   return new Promise((resolve) => setTimeout(resolve, ms));
@@ -39,7 +40,7 @@ async function geminiGenerateContent({ apiKey, model, baseUrl, parts, generation
   const url = `${baseUrl}/models/${encodeURIComponent(modelId)}:generateContent`;
   const body = {
     contents: [{ role: "user", parts }],
-    generationConfig: generationConfig ?? { temperature: 0.2, maxOutputTokens: 2048 },
+    generationConfig: generationConfig ?? { temperature: 0.2, maxOutputTokens: 16384 },
   };
 
   const resp = await fetch(url, {
@@ -212,22 +213,14 @@ export async function geminiDeleteFile({ apiKey, name }) {
 export async function geminiDescribeKeyframes({
   apiKey,
   model,
-  baseUrl = "https://generativelanguage.googleapis.com/v1beta",
+  baseUrl = process.env.GEMINI_BASE_URL || "https://generativelanguage.googleapis.com/v1beta",
   frames,
   extraPrompt = "",
+  basePrompt = null,
 }) {
   const parts = [];
   const intro = [
-    "You are analyzing gameplay keyframes extracted from a screen recording.",
-    "Each image is labeled with its timestamp in seconds (approx).",
-    "",
-    "Return a compact, high-signal output suitable to feed into another AI for game-dev feedback.",
-    "Include:",
-    "- Summary (1-3 paragraphs)",
-    "- Timeline bullets with timestamps",
-    "- Key moments (timestamp + why it matters)",
-    "- Potential UX/QA issues (timestamp + evidence from frames)",
-    "- Questions / unknowns",
+    basePrompt ?? DEFAULT_KEYFRAMES_PROMPT,
     "",
     extraPrompt ? `Extra instructions:\n${extraPrompt}` : "",
   ]
@@ -255,10 +248,11 @@ export async function geminiDescribeKeyframes({
 export async function geminiDescribeVideo({
   apiKey,
   model,
-  baseUrl = "https://generativelanguage.googleapis.com/v1beta",
+  baseUrl = process.env.GEMINI_BASE_URL || "https://generativelanguage.googleapis.com/v1beta",
   videoPath,
   videoMimeType = null,
   extraPrompt = "",
+  basePrompt = null,
   maxKeyframesHint = 8,
   inlineMaxBytes = 15 * 1024 * 1024, // base64 expansion -> ~20MB request budget
   uploadProcessingTimeoutMs = 120000,
@@ -271,15 +265,7 @@ export async function geminiDescribeVideo({
   const numBytes = st.size;
 
   const prompt = [
-    "You are analyzing a gameplay screen recording video.",
-    "",
-    "Return a compact, high-signal output suitable to feed into another AI for game-dev feedback.",
-    "Include:",
-    "- Summary (1-3 paragraphs)",
-    "- Timeline bullets with timestamps",
-    "- Key moments (timestamp + why it matters)",
-    "- Potential UX/QA issues (timestamp + evidence)",
-    "- Questions / unknowns",
+    basePrompt ?? DEFAULT_VIDEO_PROMPT,
     "",
     `At the end, output exactly one line in this format:`,
     `KEYFRAME_TIMESTAMPS_SEC: <comma-separated list of up to ${maxKeyframesHint} timestamps in seconds>`,

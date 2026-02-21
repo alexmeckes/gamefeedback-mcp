@@ -1,0 +1,7 @@
+runs/
+.env
+.env.example
+.claude/
+.DS_Store
+gameplaytest*
+scripts/

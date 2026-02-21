@@ -7,7 +7,7 @@ import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js"
 import { CallToolRequestSchema, ListToolsRequestSchema } from "@modelcontextprotocol/sdk/types.js";
 
 import { expandTilde, ensureDir, isoRunId, pathExists, run, which } from "./utils.js";
-import { extractFramesAtTimestamps, extractKeyframes, getVideoDurationSec } from "./video.js";
+import { compressVideo, extractFramesAtTimestamps, extractKeyframes, getVideoDurationSec } from "./video.js";
 import { geminiDescribeKeyframes, geminiDescribeVideo } from "./gemini.js";
 
 const __filename = fileURLToPath(import.meta.url);
@@ -49,6 +49,10 @@ function normalizeAnalyzeArgs(args) {
   const prompt = typeof args.prompt === "string" ? args.prompt : "";
   const output_dir = expandTilde(args.output_dir);
   const skip_gemini = args.skip_gemini ?? false;
+  const compress_video = args.compress_video ?? true;
+  const compress_width = asNumber(args.compress_width ?? 1280, { min: 320, max: 3840 }) ?? 1280;
+  const compress_fps = asNumber(args.compress_fps ?? 30, { min: 1, max: 120 }) ?? 30;
+  const compress_crf = asNumber(args.compress_crf ?? 28, { min: 0, max: 51 }) ?? 28;
   const cleanup_uploaded_file = args.cleanup_uploaded_file ?? false;
   const upload_processing_timeout_ms =
     asNumber(args.upload_processing_timeout_ms ?? 120000, { min: 1000, max: 600000 }) ?? 120000;
@@ -68,6 +72,10 @@ function normalizeAnalyzeArgs(args) {
     prompt,
     output_dir,
     skip_gemini: Boolean(skip_gemini),
+    compress_video: Boolean(compress_video),
+    compress_width,
+    compress_fps,
+    compress_crf,
     cleanup_uploaded_file: Boolean(cleanup_uploaded_file),
     upload_processing_timeout_ms,
     inline_max_bytes: inline_max_bytes == null ? null : Math.floor(inline_max_bytes),
@@ -144,8 +152,20 @@ async function toolAnalyzeGameplayVideo(args) {
 
   await ensureDir(runDir);
 
+  // Compress video before uploading to Gemini.
+  let geminiVideoPath = a.video_path;
+  if (!a.skip_gemini && a.compress_video) {
+    const compressedPath = path.join(runDir, "compressed.mp4");
+    geminiVideoPath = await compressVideo(a.video_path, compressedPath, {
+      width: a.compress_width,
+      fps: a.compress_fps,
+      crf: a.compress_crf,
+    });
+  }
+
   const apiKey = process.env.GEMINI_API_KEY ?? "";
   const model = process.env.GEMINI_MODEL ?? "gemini-2.5-flash";
+  const basePrompt = process.env.ANALYSIS_PROMPT || null;
 
   let durationSec = null;
   try {
@@ -163,7 +183,8 @@ async function toolAnalyzeGameplayVideo(args) {
       const r = await geminiDescribeVideo({
         apiKey,
         model,
-        videoPath: a.video_path,
+        basePrompt,
+        videoPath: geminiVideoPath,
         extraPrompt: a.prompt,
         maxKeyframesHint: a.max_keyframes,
         inlineMaxBytes: a.inline_max_bytes ?? undefined,
@@ -213,6 +234,7 @@ async function toolAnalyzeGameplayVideo(args) {
       const r = await geminiDescribeKeyframes({
         apiKey,
         model,
+        basePrompt,
         frames,
         extraPrompt: a.prompt,
       });
@@ -332,7 +354,7 @@ async function toolRecordScreen(args) {
 }
 
 const server = new Server(
-  { name: "game-feedbackmcp", version: "0.1.0" },
+  { name: "gamefeedback-mcp", version: "0.1.0" },
   { capabilities: { tools: {} } }
 );
 
@@ -379,6 +401,23 @@ server.setRequestHandler(ListToolsRequestSchema, async () => {
             prompt: { type: "string", description: "Extra instructions appended to the Gemini prompt." },
             output_dir: { type: "string", description: "Optional output directory. Default: runs/<timestamp>." },
             skip_gemini: { type: "boolean", description: "If true, only extracts keyframes and returns them without Gemini." },
+            compress_video: {
+              type: "boolean",
+              description:
+                "If true, compresses the video before sending to Gemini (much faster upload, lower token usage). Default true.",
+            },
+            compress_width: {
+              type: "number",
+              description: "Compressed video width in pixels (320-3840). Default 1280.",
+            },
+            compress_fps: {
+              type: "number",
+              description: "Compressed video framerate (1-120). Default 30.",
+            },
+            compress_crf: {
+              type: "number",
+              description: "H.264 CRF quality (0=lossless, 51=worst). Default 28.",
+            },
             cleanup_uploaded_file: {
               type: "boolean",
               description:

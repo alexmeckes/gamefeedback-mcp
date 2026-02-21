@@ -1,14 +1,29 @@
 {
-  "name": "game-feedbackmcp",
+  "name": "gamefeedback-mcp",
   "version": "0.1.0",
-  "private": true,
   "type": "module",
-  "description": "MCP server that extracts keyframes from gameplay recordings and uses Gemini to generate text descriptions for AI-driven game dev feedback.",
+  "description": "MCP server that analyzes gameplay screen recordings with Gemini — returns text descriptions, timelines, UX observations, and extracted keyframe images.",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/alexmeckes/gamefeedback-mcp.git"
+  },
+  "homepage": "https://github.com/alexmeckes/gamefeedback-mcp",
+  "keywords": [
+    "mcp",
+    "model-context-protocol",
+    "gamedev",
+    "gameplay",
+    "video-analysis",
+    "gemini",
+    "keyframes",
+    "ai"
+  ],
+  "license": "MIT",
   "scripts": {
     "start": "node src/index.js"
   },
   "bin": {
-    "game-feedbackmcp": "bin/game-feedbackmcp.js"
+    "gamefeedback-mcp": "bin/gamefeedback-mcp.js"
   },
   "dependencies": {
     "@modelcontextprotocol/sdk": "^1.0.0"

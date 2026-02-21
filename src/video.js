@@ -62,11 +62,11 @@ export async function extractKeyframes({
   if (strategy === "scene") {
     // select -> scale -> showinfo (showinfo only runs on selected frames)
     const vf = `select='gt(scene,${sceneThreshold})',scale=${width}:-2,showinfo`;
-    args = [...common, "-vf", vf, "-vsync", "vfr", "-q:v", String(quality), pattern];
+    args = [...common, "-vf", vf, "-vsync", "vfr", "-q:v", String(quality), "-strict", "unofficial", pattern];
   } else if (strategy === "interval") {
     const fpsExpr = intervalSec > 0 ? `1/${intervalSec}` : "1";
     const vf = `fps=${fpsExpr},scale=${width}:-2`;
-    args = [...common, "-vf", vf, "-q:v", String(quality), pattern];
+    args = [...common, "-vf", vf, "-q:v", String(quality), "-strict", "unofficial", pattern];
   } else if (strategy === "uniform") {
     const durationSec = await getVideoDurationSec(videoPath);
     if (durationSec == null || durationSec <= 0) {
@@ -92,6 +92,8 @@ export async function extractKeyframes({
         vf,
         "-q:v",
         String(quality),
+        "-strict",
+        "unofficial",
         file,
       ];
 
@@ -143,6 +145,50 @@ export async function extractKeyframes({
   return frames;
 }
 
+export async function compressVideo(videoPath, outputPath, opts = {}) {
+  const ffmpeg = await which("ffmpeg");
+  if (!ffmpeg) {
+    // No ffmpeg — fall back to sending the original file.
+    return videoPath;
+  }
+
+  const width = opts.width ?? 1280;
+  const fps = opts.fps ?? 30;
+  const crf = opts.crf ?? 28;
+  const preset = opts.preset ?? "fast";
+
+  await ensureDir(path.dirname(outputPath));
+
+  const args = [
+    "-hide_banner",
+    "-y",
+    "-i",
+    videoPath,
+    "-vf",
+    `scale=${width}:-2`,
+    "-r",
+    String(fps),
+    "-c:v",
+    "libx264",
+    "-crf",
+    String(crf),
+    "-preset",
+    preset,
+    "-an",
+    "-strict",
+    "unofficial",
+    outputPath,
+  ];
+
+  const res = await run(ffmpeg, args);
+  if (res.code !== 0) {
+    // Compression failed — fall back to the original file.
+    return videoPath;
+  }
+
+  return outputPath;
+}
+
 export async function extractFramesAtTimestamps({
   videoPath,
   outDir,
@@ -181,6 +227,8 @@ export async function extractFramesAtTimestamps({
       vf,
       "-q:v",
       String(quality),
+      "-strict",
+      "unofficial",
       file,
     ];
 
